@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>通勤天氣儀表板</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #ffffff;
+    --bg2: #f5f5f3;
+    --bg3: #ededea;
+    --text: #1a1a1a;
+    --text2: #6b6b6b;
+    --border: rgba(0,0,0,0.12);
+    --border2: rgba(0,0,0,0.22);
+    --radius: 10px;
+    --radius-lg: 14px;
+    --green-bg: #eaf3de;
+    --green-text: #3b6d11;
+    --amber-bg: #faeeda;
+    --amber-text: #854f0b;
+    --red-bg: #fcebeb;
+    --red-text: #a32d2d;
+    --blue: #378ADD;
+    --teal: #1D9E75;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a;
+      --bg2: #252522;
+      --bg3: #2e2e2b;
+      --text: #f0efe8;
+      --text2: #9a9990;
+      --border: rgba(255,255,255,0.10);
+      --border2: rgba(255,255,255,0.18);
+      --green-bg: #173404;
+      --green-text: #c0dd97;
+      --amber-bg: #412402;
+      --amber-text: #fac775;
+      --red-bg: #501313;
+      --red-text: #f7c1c1;
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg2);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 16px;
+  }
+
+  .container { max-width: 520px; margin: 0 auto; }
+
+  h1 {
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--text2);
+    margin-bottom: 16px;
+  }
+
+  .updated {
+    font-size: 11px;
+    color: var(--text2);
+    margin-bottom: 14px;
+  }
+
+  /* Day tabs */
+  .day-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 16px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .day-tabs::-webkit-scrollbar { display: none; }
+
+  .day-tab {
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    cursor: pointer;
+    border: 0.5px solid var(--border2);
+    background: transparent;
+    color: var(--text2);
+    white-space: nowrap;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .day-tab.active {
+    background: var(--text);
+    color: var(--bg);
+    border-color: transparent;
+  }
+
+  /* Location section */
+  .loc-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text2);
+    margin-bottom: 8px;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+  }
+  .loc-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Slots */
+  .slots { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+
+  .slot {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 10px 8px;
+  }
+
+  .slot-name {
+    font-size: 11px;
+    color: var(--text2);
+    margin-bottom: 6px;
+  }
+
+  .slot-temp {
+    font-size: 24px;
+    font-weight: 500;
+    color: var(--text);
+    line-height: 1;
+  }
+  .slot-temp span { font-size: 13px; font-weight: 400; color: var(--text2); }
+
+  .slot-rain-label {
+    font-size: 12px;
+    margin-top: 5px;
+    font-weight: 500;
+  }
+
+  .rain-bar {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .rain-fill { height: 100%; border-radius: 2px; transition: width 0.4s; }
+
+  /* Advice cards */
+  .advice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+
+  .advice {
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .advice.good  { background: var(--green-bg); }
+  .advice.warn  { background: var(--amber-bg); }
+  .advice.bad   { background: var(--red-bg); }
+
+  .advice-lbl {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+  }
+  .advice.good  .advice-lbl { color: var(--green-text); }
+  .advice.warn  .advice-lbl { color: var(--amber-text); }
+  .advice.bad   .advice-lbl { color: var(--red-text); }
+
+  .advice-val {
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text);
+    line-height: 1.3;
+  }
+  .advice-sub {
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 3px;
+  }
+
+  /* Alert banner */
+  .alert-banner {
+    display: none;
+    background: var(--red-bg);
+    border: 0.5px solid rgba(162,45,45,0.3);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    color: var(--red-text);
+    font-weight: 500;
+  }
+
+  /* Divider */
+  .divider {
+    height: 0.5px;
+    background: var(--border);
+    margin: 6px 0 14px;
+  }
+
+  /* Loading / error */
+  .loading {
+    text-align: center;
+    padding: 40px 0;
+    color: var(--text2);
+    font-size: 14px;
+  }
+
+  .error-box {
+    background: var(--red-bg);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-size: 13px;
+    color: var(--red-text);
+    margin-bottom: 12px;
+  }
+
+  /* Refresh button */
+  .refresh-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    background: transparent;
+    border: 0.5px solid var(--border2);
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-size: 12px;
+    color: var(--text2);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .refresh-btn:hover { background: var(--bg3); }
+
+  .top-row { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 4px; }
+
+  /* Section label */
+  .section-lbl {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    color: var(--text2);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  /* Links */
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .link-btn {
+    font-size: 12px;
+    color: var(--text2);
+    text-decoration: none;
+    border: 0.5px solid var(--border);
+    border-radius: 20px;
+    padding: 4px 12px;
+    transition: background 0.15s;
+  }
+  .link-btn:hover { background: var(--bg3); }
+
+  @media (max-width: 360px) {
+    .slot-temp { font-size: 20px; }
+    .slots { gap: 6px; }
+    .slot { padding: 8px 8px 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="top-row">
+    <div>
+      <h1>通勤天氣儀表板</h1>
+      <div class="subtitle">文山區 → 瑞芳</div>
+    </div>
+    <button class="refresh-btn" onclick="init()">↻ 更新</button>
+  </div>
+
+  <div class="updated" id="updatedTime"></div>
+
+  <div id="content"><div class="loading">載入天氣資料中...</div></div>
+
+  <div class="links">
+    <a class="link-btn" href="https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6501200" target="_blank">氣象署 文山區</a>
+    <a class="link-btn" href="https://www.cwa.gov.tw/V8/C/W/Town/Town.html?TID=6300800" target="_blank">氣象署 瑞芳</a>
+    <a class="link-btn" href="https://www.windy.com/zh-TW/-降雨、雷暴-rain?rain,25.035,121.846,11" target="_blank">Windy 雨量圖</a>
+  </div>
+</div>
+
+<script>
+// ── 座標設定 ──
+const HOME = { name: "文山區（住家）", lat: 25.0003, lon: 121.5588, color: "#378ADD" };
+const WORK = { name: "瑞芳（工作地）", lat: 25.1082, lon: 121.8457, color: "#1D9E75" };
+
+// ── 時段定義（小時） ──
+const SLOTS = [
+  { key: "morning", label: "早上出門", hour: 8 },
+  { key: "noon",    label: "午餐時間", hour: 12 },
+  { key: "evening", label: "下班時段", hour: 18 },
+];
+
+// ── Open-Meteo API 抓資料 ──
+async function fetchWeather(lat, lon) {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `&hourly=temperature_2m,precipitation_probability,precipitation` +
+    `&timezone=Asia%2FTaipei&forecast_days=5`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("API error");
+  return res.json();
+}
+
+function parseSlots(data, dayOffset) {
+  const times = data.hourly.time;
+  const temps = data.hourly.temperature_2m;
+  const rainPct = data.hourly.precipitation_probability;
+  const rainMm = data.hourly.precipitation;
+
+  // find date string for dayOffset
+  const now = new Date();
+  const target = new Date(now);
+  target.setDate(target.getDate() + dayOffset);
+  const dateStr = target.toISOString().slice(0, 10);
+
+  return SLOTS.map(slot => {
+    const timeStr = `${dateStr}T${String(slot.hour).padStart(2,'0')}:00`;
+    const idx = times.indexOf(timeStr);
+    return {
+      key: slot.key,
+      label: slot.label,
+      temp: idx >= 0 ? Math.round(temps[idx]) : null,
+      rain: idx >= 0 ? Math.round(rainPct[idx]) : null,
+      mm:   idx >= 0 ? rainMm[idx] : null,
+    };
+  });
+}
+
+// ── 顏色判斷 ──
+function rainColor(pct) {
+  if (pct >= 70) return "#E24B4A";
+  if (pct >= 40) return "#BA7517";
+  if (pct >= 20) return "#378ADD";
+  return "#1D9E75";
+}
+function rainLabel(pct) {
+  if (pct >= 70) return "超大雨";
+  if (pct >= 40) return "大雨";
+  if (pct >= 20) return "有雨";
+  return "少雨";
+}
+
+function getClothing(slots) {
+  const temps = slots.map(s => s.temp).filter(t => t !== null);
+  if (!temps.length) return { text: "無資料", cls: "good" };
+  const avg = Math.round(temps.reduce((a,b)=>a+b,0)/temps.length);
+  const min = Math.min(...temps);
+  if (min <= 12) return { text: "厚外套 + 保暖衣", cls: "bad" };
+  if (min <= 16) return { text: "中厚外套", cls: "warn" };
+  if (avg <= 20) return { text: "薄外套 + 長袖", cls: "warn" };
+  if (avg <= 24) return { text: "短袖或薄長袖", cls: "good" };
+  return { text: "輕薄短袖", cls: "good" };
+}
+
+function getUmbrella(homeSlots, workSlots) {
+  const allRain = [...homeSlots, ...workSlots].map(s => s.rain).filter(r => r !== null);
+  const allMm   = [...homeSlots, ...workSlots].map(s => s.mm).filter(r => r !== null);
+  const maxRain = allRain.length ? Math.max(...allRain) : 0;
+  const maxMm   = allMm.length  ? Math.max(...allMm)   : 0;
+
+  if (maxRain >= 70 || maxMm >= 10) return { text: "大傘 + 考慮雨鞋", cls: "bad",  sub: "超大雨時段，強烈建議大傘或雨鞋", heavy: true };
+  if (maxRain >= 40 || maxMm >= 4)  return { text: "帶大傘",           cls: "bad",  sub: "大雨機率高",                      heavy: false };
+  if (maxRain >= 20 || maxMm >= 1)  return { text: "帶小折傘",         cls: "warn", sub: "有降雨機率備用",                   heavy: false };
+  return { text: "不用帶傘", cls: "good", sub: "各時段雨量低", heavy: false };
+}
+
+// ── 渲染 ──
+function slotHTML(slots, dotColor) {
+  return slots.map(s => {
+    const rc = rainColor(s.rain ?? 0);
+    return `
+    <div class="slot">
+      <div class="slot-name">${s.label}</div>
+      <div class="slot-temp">${s.temp !== null ? s.temp : '--'}<span>°C</span></div>
+      <div class="slot-rain-label" style="color:${rc}">${s.rain !== null ? rainLabel(s.rain) + ' ' + s.rain + '%' : '--'}</div>
+      <div class="rain-bar"><div class="rain-fill" style="width:${s.rain ?? 0}%;background:${rc};"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderDay(homeSlots, workSlots) {
+  const clothing = getClothing([...homeSlots, ...workSlots]);
+  const umbrella = getUmbrella(homeSlots, workSlots);
+
+  const alertHTML = umbrella.heavy
+    ? `<div class="alert-banner" style="display:block;">⚠️ 今天有超大雨時段，建議帶大傘或穿雨鞋</div>`
+    : '';
+
+  return `
+    ${alertHTML}
+    <div class="loc-label"><div class="loc-dot" style="background:${HOME.color}"></div>${HOME.name}</div>
+    <div class="slots">${slotHTML(homeSlots, HOME.color)}</div>
+    <div class="loc-label" style="margin-top:2px;"><div class="loc-dot" style="background:${WORK.color}"></div>${WORK.name}</div>
+    <div class="slots">${slotHTML(workSlots, WORK.color)}</div>
+    <div class="divider"></div>
+    <div class="section-lbl">出門建議</div>
+    <div class="advice-row">
+      <div class="advice ${clothing.cls}">
+        <div class="advice-lbl">穿衣</div>
+        <div class="advice-val">${clothing.text}</div>
+      </div>
+      <div class="advice ${umbrella.cls}">
+        <div class="advice-lbl">帶傘</div>
+        <div class="advice-val">${umbrella.text}</div>
+        <div class="advice-sub">${umbrella.sub}</div>
+      </div>
+    </div>
+  `;
+}
+
+// ── 日期 tabs ──
+function getDayLabels() {
+  const labels = ["今天", "明天"];
+  const weekdays = ["日","一","二","三","四","五","六"];
+  for (let i = 2; i < 5; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    labels.push(`週${weekdays[d.getDay()]}`);
+  }
+  return labels;
+}
+
+let cachedHome = null;
+let cachedWork = null;
+let selectedDay = 0;
+
+function renderContent() {
+  if (!cachedHome || !cachedWork) return;
+  const homeSlots = parseSlots(cachedHome, selectedDay);
+  const workSlots = parseSlots(cachedWork, selectedDay);
+  const labels = getDayLabels();
+
+  const tabs = labels.map((l, i) =>
+    `<button class="day-tab ${i===selectedDay?'active':''}" onclick="selectDay(${i})">${l}</button>`
+  ).join('');
+
+  document.getElementById('content').innerHTML =
+    `<div class="day-tabs">${tabs}</div>` + renderDay(homeSlots, workSlots);
+}
+
+function selectDay(i) {
+  selectedDay = i;
+  renderContent();
+}
+
+async function init() {
+  selectedDay = 0;
+  document.getElementById('content').innerHTML = '<div class="loading">載入天氣資料中...</div>';
+  document.getElementById('updatedTime').textContent = '';
+
+  try {
+    const [home, work] = await Promise.all([
+      fetchWeather(HOME.lat, HOME.lon),
+      fetchWeather(WORK.lat, WORK.lon),
+    ]);
+    cachedHome = home;
+    cachedWork = work;
+
+    const now = new Date();
+    document.getElementById('updatedTime').textContent =
+      `更新時間：${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}`;
+
+    renderContent();
+  } catch (e) {
+    document.getElementById('content').innerHTML =
+      `<div class="error-box">無法取得天氣資料，請確認網路連線後重試。</div>`;
+  }
+}
+
+init();
+</script>
+</body>
+</html>
