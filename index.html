@@ -334,7 +334,10 @@ function parseSlots(data, dayOffset) {
   const now = new Date();
   const target = new Date(now);
   target.setDate(target.getDate() + dayOffset);
-  const dateStr = target.toISOString().slice(0, 10);
+  const year = target.getFullYear();
+  const month = String(target.getMonth() + 1).padStart(2, '0');
+  const date = String(target.getDate()).padStart(2, '0');
+  const dateStr = `${year}-${month}-${date}`;
 
   return SLOTS.map(slot => {
     const timeStr = `${dateStr}T${String(slot.hour).padStart(2,'0')}:00`;
