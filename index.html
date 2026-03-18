@@ -339,7 +339,7 @@ function parseSlots(data, dayOffset) {
   const date = String(target.getDate()).padStart(2, '0');
   const dateStr = `${year}-${month}-${date}`;
 
-  return SLOTS.map(slot => {
+  const slots = SLOTS.map(slot => {
     const timeStr = `${dateStr}T${String(slot.hour).padStart(2,'0')}:00`;
     const idx = times.indexOf(timeStr);
     return {
@@ -350,6 +350,21 @@ function parseSlots(data, dayOffset) {
       mm:   idx >= 0 ? rainMm[idx] : null,
     };
   });
+
+  // Also compute daily max mm and max rain% across full commute window (6:00–20:00)
+  let dayMaxMm = 0;
+  let dayMaxPct = 0;
+  for (let h = 6; h <= 20; h++) {
+    const timeStr = `${dateStr}T${String(h).padStart(2,'0')}:00`;
+    const idx = times.indexOf(timeStr);
+    if (idx >= 0) {
+      if (rainMm[idx] > dayMaxMm) dayMaxMm = rainMm[idx];
+      if (rainPct[idx] > dayMaxPct) dayMaxPct = rainPct[idx];
+    }
+  }
+  slots._dayMaxMm = dayMaxMm;
+  slots._dayMaxPct = dayMaxPct;
+  return slots;
 }
 
 // ── 顏色判斷 ──
@@ -379,14 +394,23 @@ function getClothing(slots) {
 }
 
 function getUmbrella(homeSlots, workSlots) {
+  // Use both the sampled slot values AND the full-day window max
   const allRain = [...homeSlots, ...workSlots].map(s => s.rain).filter(r => r !== null);
   const allMm   = [...homeSlots, ...workSlots].map(s => s.mm).filter(r => r !== null);
-  const maxRain = allRain.length ? Math.max(...allRain) : 0;
-  const maxMm   = allMm.length  ? Math.max(...allMm)   : 0;
+  const slotMaxRain = allRain.length ? Math.max(...allRain) : 0;
+  const slotMaxMm   = allMm.length  ? Math.max(...allMm)   : 0;
+
+  // Also factor in the full 6:00–20:00 window max (catches rain between sampled hours)
+  const dayMaxMm  = Math.max(homeSlots._dayMaxMm  || 0, workSlots._dayMaxMm  || 0);
+  const dayMaxPct = Math.max(homeSlots._dayMaxPct || 0, workSlots._dayMaxPct || 0);
+
+  const maxRain = Math.max(slotMaxRain, dayMaxPct);
+  const maxMm   = Math.max(slotMaxMm,   dayMaxMm);
 
   if (maxRain >= 70 || maxMm >= 10) return { text: "大傘 + 考慮雨鞋", cls: "bad",  sub: "超大雨時段，強烈建議大傘或雨鞋", heavy: true };
   if (maxRain >= 40 || maxMm >= 4)  return { text: "帶大傘",           cls: "bad",  sub: "大雨機率高",                      heavy: false };
-  if (maxRain >= 20 || maxMm >= 1)  return { text: "帶小折傘",         cls: "warn", sub: "有降雨機率備用",                   heavy: false };
+  if (maxRain >= 20 || maxMm >= 0.5) return { text: "帶小折傘",        cls: "warn", sub: "通勤時段有降雨，建議備用",          heavy: false };
+  if (maxMm > 0 || maxRain >= 10)   return { text: "考慮帶傘",         cls: "warn", sub: `預測有微量降水（${maxMm.toFixed(1)} mm）`, heavy: false };
   return { text: "不用帶傘", cls: "good", sub: "各時段雨量低", heavy: false };
 }
 
